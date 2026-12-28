@@ -1,0 +1,68 @@
+name: Gitphone 1.5 beta instalatory
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - build-native.cjs
+      - index.html
+      - .github/workflows/build-native.yml
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: node build-native.cjs android
+      - run: gradle -p native-build/android :app:assembleDebug
+      - run: mkdir -p dist && cp native-build/android/app/build/outputs/apk/debug/app-debug.apk dist/Gitphone-1.5-beta.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gitphone-Android-APK
+          path: dist/Gitphone-1.5-beta.apk
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: node build-native.cjs windows
+      - run: dotnet publish native-build/windows/Gitphone.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o dist/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gitphone-Windows-EXE
+          path: dist/windows/Gitphone.exe
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node build-native.cjs ios
+      - run: xcodebuild -project native-build/ios/Gitphone.xcodeproj -scheme Gitphone -configuration Release -sdk iphoneos -derivedDataPath native-build/ios/DerivedData CODE_SIGNING_ALLOWED=NO build
+      - run: |
+          mkdir -p dist/ios/Payload
+          cp -R native-build/ios/DerivedData/Build/Products/Release-iphoneos/Gitphone.app dist/ios/Payload/
+          cd dist/ios
+          zip -qr ../Gitphone-1.5-beta-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gitphone-iPhone-IPA-unsigned
+          path: dist/Gitphone-1.5-beta-unsigned.ipa
